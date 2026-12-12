@@ -9,7 +9,7 @@
 
 namespace orderflow {
 
-class PriceLevel {
+struct PriceLevel {
     std::list<Order> orders;
 };
 
@@ -18,6 +18,7 @@ private:
     std::map<int,PriceLevel> asks;
     std::map<int,PriceLevel , std::greater<int>> bids;
    
+public:
 
    void addOrder(const Order& order);
    int getBestbid() const;
