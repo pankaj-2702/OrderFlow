@@ -6,6 +6,7 @@
 #include <map>
 #include <list>
 #include <functional>
+#include <optional>
 
 namespace orderflow {
 
@@ -21,8 +22,8 @@ private:
 public:
 
    void addOrder(const Order& order);
-   int getBestbid() const;
-   int getBestask() const;
+   std::optional<int> getBestbid() const;
+   std::optional<int> getBestask() const;
    Order& getBestBidOrder();
    Order& getBestAskOrder();
    void removeEmptyLevel(bool isBuy, int price);
