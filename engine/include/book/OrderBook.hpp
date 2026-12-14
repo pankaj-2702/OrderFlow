@@ -22,10 +22,13 @@ private:
 public:
 
    void addOrder(const Order& order);
-   std::optional<int> getBestbid() const;
-   std::optional<int> getBestask() const;
+   std::optional<int> getBestBid() const;
+   std::optional<int> getBestAsk() const;
    Order& getBestBidOrder();
    Order& getBestAskOrder();
+
+   void removeBestBidOrder();
+   void removeBestAskOrder();
    void removeEmptyLevel(bool isBuy, int price);
 
 };

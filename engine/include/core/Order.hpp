@@ -10,6 +10,11 @@ enum class Outcome {
     NO
 };
 
+enum class Side {
+    BUY,
+    SELL
+};
+
 enum class OrderStatus {
     OPEN,
     PARTIALLY_FILLED,
@@ -23,6 +28,9 @@ struct Order {
     uint64_t marketId;
 
     Outcome outcome;
+
+    Side canonicalSide;
+    int canonicalPrice;
 
     int price;               // Price in paise
     int originalQuantity;
