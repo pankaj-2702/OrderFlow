@@ -4,6 +4,7 @@
 #include "core/Order.hpp"
 
 #include <map>
+#include <unordered_map>
 #include <list>
 #include <functional>
 #include <optional>
@@ -14,10 +15,17 @@ struct PriceLevel {
     std::list<Order> orders;
 };
 
+struct OrderHandle {
+    Side side;
+    int price;
+    std::list<Order>::iterator position;
+};
+
 class OrderBook {
 private:
     std::map<int,PriceLevel> asks;
     std::map<int,PriceLevel , std::greater<int>> bids;
+    std::unordered_map<uint64_t, OrderHandle> orderIndex;
    
 public:
 
@@ -30,6 +38,7 @@ public:
    void removeBestBidOrder();
    void removeBestAskOrder();
    void removeEmptyLevel(bool isBuy, int price);
+   bool cancelOrder(uint64_t orderId);
 
 };
 

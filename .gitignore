@@ -5,3 +5,10 @@ FolderStruct.txt
 OrderFlow_Architecture_Opinion_Request.pdf
 OrderFlow_Architecture_Recommendation.pdf
 OrderFlow_First_Report.pdf
+
+# Compiled binaries
+test_orderbook
+*.o
+
+# Build directories
+build/

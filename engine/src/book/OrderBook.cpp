@@ -16,12 +16,37 @@ void OrderBook::addOrder(const Order& order) {
    // result.first=whole entry in map
    // result.first->second=PriceLevel entry in map
    // result.first->second.orders=List inside PriceLevel 
-    result.first->second.orders.push_back(order);
+   //  result.first->second.orders.push_back(order);
+   auto position = result.first->second.orders.insert(
+     result.first->second.orders.end(), order
+     );
+   //   list.insert(position, value);
+   // insert instead of push_back because we need iterator.
+   // insert return that and push_back don't
+   //
+
+   //push the orderHandle into unordered_map
+   orderIndex[order.orderId]={
+      Side::BUY,
+      order.canonicalPrice,
+      position
+   };
 
    }else if(order.canonicalSide==Side::SELL){
     //add to asks
     auto [it,inserted] = asks.try_emplace(order.canonicalPrice, PriceLevel{});
-    it->second.orders.push_back(order);
+   //  it->second.orders.push_back(order);
+
+    auto position = it->second.orders.insert(
+       it->second.orders.end(),order
+    );
+
+    orderIndex[order.orderId]={
+      Side::SELL,
+      order.canonicalPrice,
+      position
+   };
+
    }
   
 }
@@ -72,9 +97,11 @@ Order& OrderBook::getBestAskOrder(){
 void OrderBook::removeBestAskOrder(){
     if (asks.empty()) return;
    int price = asks.begin()->first;
-
+     //remove it's entry from unordered_map first
+    orderIndex.erase(asks.begin()->second.orders.front().orderId);
+    
     asks.begin()->second.orders.pop_front();
-
+   
     removeEmptyLevel(false,price);
 }
 
@@ -83,6 +110,8 @@ void OrderBook::removeBestAskOrder(){
 void OrderBook::removeBestBidOrder(){
     if (bids.empty()) return;
    int price = bids.begin()->first;
+   
+    orderIndex.erase(bids.begin()->second.orders.front().orderId);
 
     bids.begin()->second.orders.pop_front();
 
@@ -107,4 +136,39 @@ void OrderBook::removeEmptyLevel(bool isBuy,int price){
    }
 }
 
+
+//CANCEL_ORDER USING ID
+
+bool OrderBook::cancelOrder(uint64_t orderId){
+
+
+   auto found = orderIndex.find(orderId);
+
+   if (found == orderIndex.end()) {
+      return false;
+   }
+
+   OrderHandle it = found->second; 
+
+   
+
+   if(it.side==Side::BUY){
+      PriceLevel& level = bids[it.price];
+
+      level.orders.erase(it.position);
+
+      removeEmptyLevel(true, it.price);
+
+   }else if(it.side==Side::SELL){
+
+      PriceLevel& level = asks[it.price];
+
+      level.orders.erase(it.position);
+
+      removeEmptyLevel(false, it.price);
+   }
+
+   orderIndex.erase(orderId);
+   return true;
+}
 } // namespace orderflow
