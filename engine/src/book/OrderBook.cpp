@@ -171,4 +171,25 @@ bool OrderBook::cancelOrder(uint64_t orderId){
    orderIndex.erase(orderId);
    return true;
 }
+
+
+
+//For Testing 
+
+const Order& OrderBook::getBestBidOrder() const {
+    if (bids.empty()) {
+        throw std::out_of_range("No BUY orders");
+    }
+
+    return bids.begin()->second.orders.front();
+}
+
+const Order& OrderBook::getBestAskOrder() const {
+    if (asks.empty()) {
+        throw std::out_of_range("No SELL orders");
+    }
+
+    return asks.begin()->second.orders.front();
+}
+
 } // namespace orderflow

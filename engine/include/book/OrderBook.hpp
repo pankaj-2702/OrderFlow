@@ -37,6 +37,11 @@ public:
 
    void removeBestBidOrder();
    void removeBestAskOrder();
+
+   //For testing 
+   const Order& getBestBidOrder() const;
+   const Order& getBestAskOrder() const;
+
    void removeEmptyLevel(bool isBuy, int price);
    bool cancelOrder(uint64_t orderId);
 
