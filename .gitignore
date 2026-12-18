@@ -12,3 +12,8 @@ test_orderbook
 
 # Build directories
 build/
+
+# Compiled test executables
+test_orderbook
+test_matching_engine
+
