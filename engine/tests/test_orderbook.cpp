@@ -1,12 +1,10 @@
 
 #include "book/OrderBook.hpp"
 
-#include <iostream>
-#include <cassert>
+#include <gtest/gtest.h>
 #include <cstdint>
 
 using namespace orderflow;
-
 
 // ==========================================
 // HELPER FUNCTIONS
@@ -32,7 +30,6 @@ void addBuyOrder(OrderBook& book, uint64_t id, int price) {
     book.addOrder(order);
 }
 
-
 void addSellOrder(OrderBook& book, uint64_t id, int price) {
     Order order{};
 
@@ -53,60 +50,50 @@ void addSellOrder(OrderBook& book, uint64_t id, int price) {
     book.addOrder(order);
 }
 
-
 // ==========================================
 // TEST 1: Single BUY order
 // ==========================================
 
-void testSingleBuyOrder() {
+TEST(OrderBookTest, SingleBuyOrder) {
     OrderBook book;
 
     addBuyOrder(book, 1, 500);
 
-    assert(book.getBestBid().value() == 500);
-
-    std::cout << "Test 1 passed: Single BUY order\n";
+    ASSERT_EQ(book.getBestBid().value(), 500);
 }
-
 
 // ==========================================
 // TEST 2: Highest BUY price
 // ==========================================
 
-void testHighestBuyPrice() {
+TEST(OrderBookTest, HighestBuyPrice) {
     OrderBook book;
 
     addBuyOrder(book, 1, 500);
     addBuyOrder(book, 2, 600);
     addBuyOrder(book, 3, 400);
 
-    assert(book.getBestBid().value() == 600);
-
-    std::cout << "Test 2 passed: Highest BUY price\n";
+    ASSERT_EQ(book.getBestBid().value(), 600);
 }
-
 
 // ==========================================
 // TEST 3: BUY FIFO ordering
 // ==========================================
 
-void testBuyFIFO() {
+TEST(OrderBookTest, BuyFIFO) {
     OrderBook book;
 
     addBuyOrder(book, 2, 600);
     addBuyOrder(book, 4, 600);
 
-    assert(book.getBestBidOrder().orderId == 2);
-
-    std::cout << "Test 3 passed: BUY FIFO ordering\n";
+    ASSERT_EQ(book.getBestBidOrder().orderId, 2);
 }
-
 
 // ==========================================
 // TEST 4: Remove best BUY order
 // ==========================================
 
-void testRemoveBestBuyOrder() {
+TEST(OrderBookTest, RemoveBestBuyOrder) {
     OrderBook book;
 
     addBuyOrder(book, 2, 600);
@@ -114,17 +101,14 @@ void testRemoveBestBuyOrder() {
 
     book.removeBestBidOrder();
 
-    assert(book.getBestBidOrder().orderId == 4);
-
-    std::cout << "Test 4 passed: Remove best BUY order\n";
+    ASSERT_EQ(book.getBestBidOrder().orderId, 4);
 }
-
 
 // ==========================================
 // TEST 5: Remove empty BUY price level
 // ==========================================
 
-void testRemoveEmptyBuyPriceLevel() {
+TEST(OrderBookTest, RemoveEmptyBuyPriceLevel) {
     OrderBook book;
 
     addBuyOrder(book, 1, 500);
@@ -132,51 +116,42 @@ void testRemoveEmptyBuyPriceLevel() {
 
     book.removeBestBidOrder();
 
-    assert(book.getBestBid().value() == 500);
-
-    std::cout << "Test 5 passed: Remove empty BUY price level\n";
+    ASSERT_EQ(book.getBestBid().value(), 500);
 }
-
 
 // ==========================================
 // TEST 6: Lowest SELL price
 // ==========================================
 
-void testLowestSellPrice() {
+TEST(OrderBookTest, LowestSellPrice) {
     OrderBook book;
 
     addSellOrder(book, 5, 700);
     addSellOrder(book, 6, 400);
     addSellOrder(book, 7, 600);
 
-    assert(book.getBestAsk().value() == 400);
-    assert(book.getBestAskOrder().orderId == 6);
-
-    std::cout << "Test 6 passed: Lowest SELL price\n";
+    ASSERT_EQ(book.getBestAsk().value(), 400);
+    ASSERT_EQ(book.getBestAskOrder().orderId, 6);
 }
-
 
 // ==========================================
 // TEST 7: SELL FIFO ordering
 // ==========================================
 
-void testSellFIFO() {
+TEST(OrderBookTest, SellFIFO) {
     OrderBook book;
 
     addSellOrder(book, 6, 400);
     addSellOrder(book, 8, 400);
 
-    assert(book.getBestAskOrder().orderId == 6);
-
-    std::cout << "Test 7 passed: SELL FIFO ordering\n";
+    ASSERT_EQ(book.getBestAskOrder().orderId, 6);
 }
-
 
 // ==========================================
 // TEST 8: Remove best SELL order
 // ==========================================
 
-void testRemoveBestSellOrder() {
+TEST(OrderBookTest, RemoveBestSellOrder) {
     OrderBook book;
 
     addSellOrder(book, 6, 400);
@@ -185,17 +160,14 @@ void testRemoveBestSellOrder() {
 
     book.removeBestAskOrder();
 
-    assert(book.getBestAskOrder().orderId == 8);
-
-    std::cout << "Test 8 passed: Remove best SELL order\n";
+    ASSERT_EQ(book.getBestAskOrder().orderId, 8);
 }
-
 
 // ==========================================
 // TEST 9: Remove empty SELL price level
 // ==========================================
 
-void testRemoveEmptySellPriceLevel() {
+TEST(OrderBookTest, RemoveEmptySellPriceLevel) {
     OrderBook book;
 
     addSellOrder(book, 5, 700);
@@ -206,95 +178,79 @@ void testRemoveEmptySellPriceLevel() {
     book.removeBestAskOrder();
     book.removeBestAskOrder();
 
-    assert(book.getBestAsk().value() == 600);
-    assert(book.getBestAskOrder().orderId == 7);
-
-    std::cout << "Test 9 passed: Remove empty SELL price level\n";
+    ASSERT_EQ(book.getBestAsk().value(), 600);
+    ASSERT_EQ(book.getBestAskOrder().orderId, 7);
 }
-
 
 // ==========================================
 // TEST 10: Cancel BUY order from middle of FIFO
 // ==========================================
 
-void testCancelMiddleBuyOrder() {
+TEST(OrderBookTest, CancelMiddleBuyOrder) {
     OrderBook book;
 
     addBuyOrder(book, 1, 600);
     addBuyOrder(book, 2, 600);
     addBuyOrder(book, 3, 600);
 
-    assert(book.cancelOrder(2) == true);
-
-    assert(book.getBestBidOrder().orderId == 1);
+    ASSERT_TRUE(book.cancelOrder(2));
+    ASSERT_EQ(book.getBestBidOrder().orderId, 1);
 
     book.removeBestBidOrder();
 
-    assert(book.getBestBidOrder().orderId == 3);
-
-    std::cout << "Test 10 passed: Cancel middle BUY order\n";
+    ASSERT_EQ(book.getBestBidOrder().orderId, 3);
 }
-
 
 // ==========================================
 // TEST 11: Cancel only order at a BUY price level
 // ==========================================
 
-void testCancelOnlyBuyOrderAtPriceLevel() {
+TEST(OrderBookTest, CancelOnlyBuyOrderAtPriceLevel) {
     OrderBook book;
 
     addBuyOrder(book, 1, 500);
     addBuyOrder(book, 2, 600);
 
-    assert(book.cancelOrder(2) == true);
+    ASSERT_TRUE(book.cancelOrder(2));
 
-    assert(book.getBestBid().value() == 500);
-
-    std::cout << "Test 11 passed: Cancel only BUY order at price level\n";
+    ASSERT_EQ(book.getBestBid().value(), 500);
 }
-
 
 // ==========================================
 // TEST 12: Cancel SELL order
 // ==========================================
 
-void testCancelSellOrder() {
+TEST(OrderBookTest, CancelSellOrder) {
     OrderBook book;
 
     addSellOrder(book, 1, 400);
     addSellOrder(book, 2, 500);
 
-    assert(book.cancelOrder(1) == true);
+    ASSERT_TRUE(book.cancelOrder(1));
 
-    assert(book.getBestAsk().value() == 500);
-    assert(book.getBestAskOrder().orderId == 2);
-
-    std::cout << "Test 12 passed: Cancel SELL order\n";
+    ASSERT_EQ(book.getBestAsk().value(), 500);
+    ASSERT_EQ(book.getBestAskOrder().orderId, 2);
 }
-
 
 // ==========================================
 // TEST 13: Cancel non-existent order
 // ==========================================
 
-void testCancelNonExistentOrder() {
+TEST(OrderBookTest, CancelNonExistentOrder) {
     OrderBook book;
 
     addBuyOrder(book, 1, 500);
 
-    assert(book.cancelOrder(999) == false);
+    ASSERT_FALSE(book.cancelOrder(999));
 
-    assert(book.getBestBid().value() == 500);
-
-    std::cout << "Test 13 passed: Cancel non-existent order\n";
+    ASSERT_EQ(book.getBestBid().value(), 500);
 }
-
 
 // ==========================================
 // TEST 14: Removed order must not remain in index
 // ==========================================
 
-void testRemovedOrderNotInIndex() {
+TEST(OrderBookTest, RemovedOrderNotInIndex) {
     OrderBook book;
 
     addBuyOrder(book, 1, 600);
@@ -302,40 +258,6 @@ void testRemovedOrderNotInIndex() {
 
     book.removeBestBidOrder();
 
-    // Order 1 was removed by matching-style removal.
-    // It must no longer be cancellable.
-    assert(book.cancelOrder(1) == false);
-
-    assert(book.getBestBid().value() == 500);
-
-    std::cout << "Test 14 passed: Removed order not in index\n";
-}
-
-
-// ==========================================
-// MAIN
-// ==========================================
-
-int main() {
-
-    testSingleBuyOrder();
-    testHighestBuyPrice();
-    testBuyFIFO();
-    testRemoveBestBuyOrder();
-    testRemoveEmptyBuyPriceLevel();
-
-    testLowestSellPrice();
-    testSellFIFO();
-    testRemoveBestSellOrder();
-    testRemoveEmptySellPriceLevel();
-
-    testCancelMiddleBuyOrder();
-    testCancelOnlyBuyOrderAtPriceLevel();
-    testCancelSellOrder();
-    testCancelNonExistentOrder();
-    testRemovedOrderNotInIndex();
-
-    std::cout << "\nAll 14 OrderBook tests passed!\n";
-
-    return 0;
+    ASSERT_FALSE(book.cancelOrder(1));
+    ASSERT_EQ(book.getBestBid().value(), 500);
 }
