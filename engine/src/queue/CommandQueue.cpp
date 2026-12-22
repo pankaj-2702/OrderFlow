@@ -28,7 +28,7 @@ bool CommandQueue::pop(Command& command) {
         return stopped || !commands.empty();
     });
 
-    if(stopped) return false;
+    if(stopped && commands.empty()) return false;
 
     command = std::move(commands.front());
 

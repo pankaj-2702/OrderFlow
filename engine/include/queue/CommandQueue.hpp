@@ -19,7 +19,7 @@ private:
 
 public:
     void push(Command command);
-    bool pop(Command& Command);
+    bool pop(Command& command);
     void shutdown();
 
 };

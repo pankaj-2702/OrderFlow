@@ -12,13 +12,13 @@
 namespace orderflow {
 
 struct PriceLevel {
-    std::list<Order> orders;
+    std::list<Order*> orders;
 };
 
 struct OrderHandle {
     Side side;
     int price;
-    std::list<Order>::iterator position;
+    std::list<Order*>::iterator position;
 };
 
 class OrderBook {
@@ -29,7 +29,7 @@ private:
    
 public:
 
-   void addOrder(const Order& order);
+   void addOrder(Order& order);
    std::optional<int> getBestBid() const;
    std::optional<int> getBestAsk() const;
    Order& getBestBidOrder();

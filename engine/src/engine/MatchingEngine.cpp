@@ -5,9 +5,23 @@
 
 #include <type_traits>
 #include <variant>
-
+#include <utility>
 
 namespace orderflow {
+
+
+    MatchingEngine::MatchingEngine(){
+        worker = std::thread(&MatchingEngine::run ,this);
+    }
+
+
+    MatchingEngine::~MatchingEngine() {
+    commandQueue.shutdown();
+
+    if (worker.joinable()) {
+        worker.join();
+    }
+}
 
 void MatchingEngine::process(Command command) {
 
@@ -31,46 +45,76 @@ void MatchingEngine::process(Command command) {
 }
 
 void MatchingEngine::submitOrder(const SubmitOrder& command) {
-    Order order = command.order;
+    // Order order = command.order;
+    if (orderRegistry.find(command.order.orderId) != orderRegistry.end()) return;
 
-    if (order.price <= 0 || order.price >= CONTRACT_PAYOFF) return;
-    if(order.price % TICK_SIZE!=0) return;
+    
+
+    if (command.order.price <= 0 || command.order.price >= CONTRACT_PAYOFF) return;
+    if(command.order.price % TICK_SIZE!=0) return;
+
+    if (command.order.originalQuantity <= 0) return;
+
+    if (command.order.remainingQuantity != command.order.originalQuantity) return;
+
+    if (command.order.outcome != Outcome::YES &&
+    command.order.outcome != Outcome::NO) return;
+
+    auto [it, inserted] = orderRegistry.emplace(
+    command.order.orderId, command.order
+    );
 
 
-    if (order.outcome == Outcome::YES) {
+    if (it->second.outcome == Outcome::YES) {
         // BUY YES -> BUY YES
-        order.canonicalSide = Side::BUY;
-        order.canonicalPrice = order.price;
+        it->second.canonicalSide = Side::BUY;
+        it->second.canonicalPrice = it->second.price;
     }
-    else if (order.outcome == Outcome::NO) {
+    else if (it->second.outcome == Outcome::NO) {
         // BUY NO -> SELL YES
-        order.canonicalSide = Side::SELL;
-        order.canonicalPrice = CONTRACT_PAYOFF - order.price;
+        it->second.canonicalSide = Side::SELL;
+        it->second.canonicalPrice = CONTRACT_PAYOFF - it->second.price;
     }
 
     // Next: pass normalized order to Matching Engine MatchOrder function
     // orderbook.addOrder(order);
-    matchOrders(order);
+    matchOrders(it->second);
 
     // Determine final status
-    if (order.remainingQuantity == 0) {
-        order.status = OrderStatus::FILLED;
+    if (it->second.remainingQuantity == 0) {
+        it->second.status = OrderStatus::FILLED;
     }
-    else if (order.remainingQuantity < order.originalQuantity) {
-        order.status = OrderStatus::PARTIALLY_FILLED;
+    else if (it->second.remainingQuantity < it->second.originalQuantity) {
+        it->second.status = OrderStatus::PARTIALLY_FILLED;
     }
     else {
-        order.status = OrderStatus::OPEN;
+        it->second.status = OrderStatus::OPEN;
     }
 
     // Add remaining quantity to OrderBook
-    if (order.remainingQuantity > 0) {
-        orderbook.addOrder(order);
+    if (it->second.remainingQuantity > 0) {
+        orderbook.addOrder(it->second);
     }
 }
 
 void MatchingEngine::cancelOrder(const CancelOrder& command) {
-    // Order cancellation logic will go here.
+    // find the order exists?
+    auto order = orderRegistry.find(command.orderId);
+
+    if(order==orderRegistry.end()){
+        return;
+    }
+
+    if(order->second.status == OrderStatus::CANCELLED || 
+       order->second.status== OrderStatus::FILLED){
+        return;
+       }
+    
+    bool cancelled = orderbook.cancelOrder(order->second.orderId);
+
+    if(cancelled){
+        order->second.status=OrderStatus::CANCELLED;
+    }
 }
 
 
@@ -165,4 +209,31 @@ void MatchingEngine::matchOrders(Order& order){
 
     }
 }
+
+const Order* MatchingEngine::getOrderById(uint64_t orderId) const {
+    
+   auto found = orderRegistry.find(orderId);
+
+     if (found == orderRegistry.end()) {
+      return nullptr;
+   }else {
+    return &found->second;
+   }
+}
+
+
+void MatchingEngine::run(){
+    
+    Command cmd;
+    
+    while(commandQueue.pop(cmd)){
+      process(cmd);
+    }
+}
+
+void MatchingEngine::enqueue(Command cmd){
+    
+    commandQueue.push(std::move(cmd));
+}
+
 } // namespace orderflow

@@ -26,6 +26,7 @@ add_executable(
     orderflow_tests
     engine/tests/test_orderbook.cpp
     engine/tests/test_matching_engine.cpp
+    engine/tests/test_command_queue.cpp
 )
 
 target_link_libraries(

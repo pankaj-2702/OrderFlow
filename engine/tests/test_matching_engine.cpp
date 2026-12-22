@@ -325,3 +325,264 @@ TEST(MatchingEngineTest, TradeUsesOrderIDs) {
     EXPECT_EQ(trades[0].buyOrderId, 2002);
     EXPECT_EQ(trades[0].sellOrderId, 1001);
 }
+
+// ==========================================
+// 17. Registry retains OPEN order
+// ==========================================
+
+TEST(MatchingEngineTest, RegistryRetainsOpenOrder) {
+    MatchingEngine engine;
+
+    // Submit BUY YES order
+    submit(engine, createOrder(1, 101, Outcome::YES, 500, 10));
+
+    // Retrieve order from registry
+    const Order* order = engine.getOrderById(1);
+
+    // Verify registry contains the order
+    ASSERT_NE(order, nullptr);
+
+    EXPECT_EQ(order->orderId, 1);
+    EXPECT_EQ(order->userId, 101);
+    EXPECT_EQ(order->originalQuantity, 10);
+    EXPECT_EQ(order->remainingQuantity, 10);
+    EXPECT_EQ(order->status, OrderStatus::OPEN);
+
+    // Verify order is also present in OrderBook
+    EXPECT_EQ(engine.getOrderBook().getBestBidOrder().orderId, 1);
+}
+
+
+// ==========================================
+// 18. Registry retains FILLED order
+// ==========================================
+
+TEST(MatchingEngineTest, RegistryRetainsFilledOrder) {
+    MatchingEngine engine;
+
+    // Submit BUY NO (canonical SELL YES)
+    submit(engine, createOrder(1, 101, Outcome::NO, 500, 10));
+
+    // Submit matching BUY YES
+    submit(engine, createOrder(2, 102, Outcome::YES, 500, 10));
+
+    // Retrieve both orders from registry
+    const Order* sellOrder = engine.getOrderById(1);
+    const Order* buyOrder = engine.getOrderById(2);
+
+    // Both orders must still exist
+    ASSERT_NE(sellOrder, nullptr);
+    ASSERT_NE(buyOrder, nullptr);
+
+    // Both orders must be completely filled
+    EXPECT_EQ(sellOrder->status, OrderStatus::FILLED);
+    EXPECT_EQ(buyOrder->status, OrderStatus::FILLED);
+
+    EXPECT_EQ(sellOrder->remainingQuantity, 0);
+    EXPECT_EQ(buyOrder->remainingQuantity, 0);
+
+    // Both orders must be removed from the active OrderBook
+    EXPECT_FALSE(engine.getOrderBook().getBestBid().has_value());
+    EXPECT_FALSE(engine.getOrderBook().getBestAsk().has_value());
+
+    // Verify the trade was recorded
+    ASSERT_EQ(engine.getTrades().size(), 1);
+    EXPECT_EQ(engine.getTrades()[0].quantity, 10);
+}
+
+
+
+TEST(MatchingEngineTest, CancelOpenOrder) {
+    MatchingEngine engine;
+
+    submit(engine, createOrder(1, 101, Outcome::YES, 500, 10));
+
+    // Cancel order
+    engine.process(Command{CancelOrder{1}});
+
+    // Order must remain in registry
+    const Order* order = engine.getOrderById(1);
+    ASSERT_NE(order, nullptr);
+
+    EXPECT_EQ(order->status, OrderStatus::CANCELLED);
+    EXPECT_EQ(order->remainingQuantity, 10);
+
+    // Order must disappear from OrderBook
+    EXPECT_FALSE(engine.getOrderBook().getBestBid().has_value());
+}
+
+
+
+TEST(MatchingEngineTest, CancelPartiallyFilledOrder) {
+    MatchingEngine engine;
+
+    // Resting SELL order: 10 contracts
+    submit(engine, createOrder(1, 101, Outcome::NO, 500, 10));
+
+    // Match 4 contracts
+    submit(engine, createOrder(2, 102, Outcome::YES, 500, 4));
+
+    // Verify partial fill
+    const Order* orderBefore = engine.getOrderById(1);
+    ASSERT_NE(orderBefore, nullptr);
+    ASSERT_EQ(orderBefore->remainingQuantity, 6);
+    ASSERT_EQ(orderBefore->status, OrderStatus::PARTIALLY_FILLED);
+
+    // Cancel remaining quantity
+    engine.process(Command{CancelOrder{1}});
+
+    const Order* orderAfter = engine.getOrderById(1);
+    ASSERT_NE(orderAfter, nullptr);
+
+    EXPECT_EQ(orderAfter->status, OrderStatus::CANCELLED);
+    EXPECT_EQ(orderAfter->remainingQuantity, 6);
+
+    // No active SELL order should remain
+    EXPECT_FALSE(engine.getOrderBook().getBestAsk().has_value());
+}
+
+
+TEST(MatchingEngineTest, CannotCancelFilledOrder) {
+    MatchingEngine engine;
+
+    submit(engine, createOrder(1, 101, Outcome::NO, 500, 10));
+    submit(engine, createOrder(2, 102, Outcome::YES, 500, 10));
+
+    // Both orders are filled
+    const Order* order = engine.getOrderById(1);
+    ASSERT_NE(order, nullptr);
+    ASSERT_EQ(order->status, OrderStatus::FILLED);
+
+    // Attempt cancellation
+    engine.process(Command{CancelOrder{1}});
+
+    // Status must remain FILLED
+    order = engine.getOrderById(1);
+    ASSERT_NE(order, nullptr);
+    EXPECT_EQ(order->status, OrderStatus::FILLED);
+    EXPECT_EQ(order->remainingQuantity, 0);
+
+    // Trade must remain recorded
+    EXPECT_EQ(engine.getTrades().size(), 1);
+}
+
+
+
+ 
+// ==========================================
+// 22. Cancel non-existent order
+// ==========================================
+
+TEST(MatchingEngineTest, CancelNonExistentOrder) {
+    MatchingEngine engine;
+
+    // Submit an unrelated order
+    submit(engine, createOrder(1, 101, Outcome::YES, 500, 10));
+
+    // Try cancelling an order that doesn't exist
+    engine.process(Command{CancelOrder{999}});
+
+    // Existing order must remain unchanged
+    const Order* order = engine.getOrderById(1);
+
+    ASSERT_NE(order, nullptr);
+    EXPECT_EQ(order->status, OrderStatus::OPEN);
+    EXPECT_EQ(order->remainingQuantity, 10);
+
+    EXPECT_EQ(engine.getOrderBook().getBestBidOrder().orderId, 1);
+}
+
+
+// ==========================================
+// 23. Cancel an already CANCELLED order
+// ==========================================
+
+TEST(MatchingEngineTest, CancelAlreadyCancelledOrder) {
+    MatchingEngine engine;
+
+    submit(engine, createOrder(1, 101, Outcome::YES, 500, 10));
+
+    // First cancellation
+    engine.process(Command{CancelOrder{1}});
+
+    const Order* order = engine.getOrderById(1);
+    ASSERT_NE(order, nullptr);
+    ASSERT_EQ(order->status, OrderStatus::CANCELLED);
+
+    // Second cancellation
+    engine.process(Command{CancelOrder{1}});
+
+    // Status and remaining quantity must remain unchanged
+    order = engine.getOrderById(1);
+
+    ASSERT_NE(order, nullptr);
+    EXPECT_EQ(order->status, OrderStatus::CANCELLED);
+    EXPECT_EQ(order->remainingQuantity, 10);
+
+    EXPECT_FALSE(engine.getOrderBook().getBestBid().has_value());
+}
+
+
+// ==========================================
+// 24. Cancelled order must not match later
+// ==========================================
+
+TEST(MatchingEngineTest, CancelledOrderCannotMatchLater) {
+    MatchingEngine engine;
+
+    // Submit BUY YES order
+    submit(engine, createOrder(1, 101, Outcome::YES, 500, 10));
+
+    // Cancel it
+    engine.process(Command{CancelOrder{1}});
+
+    // Submit matching SELL YES internally (BUY NO)
+    submit(engine, createOrder(2, 102, Outcome::NO, 500, 10));
+
+    // No trade should occur
+    EXPECT_TRUE(engine.getTrades().empty());
+
+    // Cancelled order must retain its status
+    const Order* order = engine.getOrderById(1);
+
+    ASSERT_NE(order, nullptr);
+    EXPECT_EQ(order->status, OrderStatus::CANCELLED);
+
+    // New order should remain active
+    EXPECT_EQ(engine.getOrderBook().getBestAsk().value(), 500);
+    EXPECT_EQ(engine.getOrderBook().getBestAskOrder().orderId, 2);
+}
+
+
+// ==========================================
+// 25. Cancellation must preserve previous trades
+// ==========================================
+
+TEST(MatchingEngineTest, CancellationPreservesPreviousTrades) {
+    MatchingEngine engine;
+
+    // First order rests in the book
+    submit(engine, createOrder(1, 101, Outcome::NO, 500, 10));
+
+    // Second order partially fills the first order
+    submit(engine, createOrder(2, 102, Outcome::YES, 500, 4));
+
+    ASSERT_EQ(engine.getTrades().size(), 1);
+    EXPECT_EQ(engine.getTrades()[0].quantity, 4);
+
+    // Cancel remaining quantity of first order
+    engine.process(Command{CancelOrder{1}});
+
+    // Previous trade must remain recorded
+    ASSERT_EQ(engine.getTrades().size(), 1);
+    EXPECT_EQ(engine.getTrades()[0].buyOrderId, 2);
+    EXPECT_EQ(engine.getTrades()[0].sellOrderId, 1);
+    EXPECT_EQ(engine.getTrades()[0].quantity, 4);
+
+    // Cancelled order retains its remaining quantity
+    const Order* order = engine.getOrderById(1);
+
+    ASSERT_NE(order, nullptr);
+    EXPECT_EQ(order->status, OrderStatus::CANCELLED);
+    EXPECT_EQ(order->remainingQuantity, 6);
+}

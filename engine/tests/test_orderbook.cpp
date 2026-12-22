@@ -3,61 +3,87 @@
 
 #include <gtest/gtest.h>
 #include <cstdint>
+#include <deque>
 
 using namespace orderflow;
 
 // ==========================================
-// HELPER FUNCTIONS
+// TEST FIXTURE
 // ==========================================
 
-void addBuyOrder(OrderBook& book, uint64_t id, int price) {
-    Order order{};
+class OrderBookTest : public ::testing::Test {
+protected:
+    // Owns all Order objects for the lifetime of the test.
+    // Declare orders before book so book is destroyed first.
+    std::deque<Order> orders;
+    OrderBook book;
 
-    order.orderId = id;
-    order.userId = 101;
-    order.marketId = 1;
-    order.outcome = Outcome::YES;
-    order.price = price;
+    void addBuyOrder(uint64_t id, int price) {
+        orders.emplace_back();
+        Order& order = orders.back();
 
-    order.canonicalSide = Side::BUY;
-    order.canonicalPrice = price;
+        order.orderId = id;
+        order.userId = 101;
+        order.marketId = 1;
+        order.outcome = Outcome::YES;
+        order.price = price;
 
-    order.originalQuantity = 10;
-    order.remainingQuantity = 10;
-    order.sequenceNumber = id;
-    order.status = OrderStatus::OPEN;
+        order.canonicalSide = Side::BUY;
+        order.canonicalPrice = price;
 
-    book.addOrder(order);
-}
+        order.originalQuantity = 10;
+        order.remainingQuantity = 10;
+        order.sequenceNumber = id;
+        order.status = OrderStatus::OPEN;
 
-void addSellOrder(OrderBook& book, uint64_t id, int price) {
-    Order order{};
+        book.addOrder(order);
+    }
 
-    order.orderId = id;
-    order.userId = 101;
-    order.marketId = 1;
-    order.outcome = Outcome::NO;
-    order.price = price;
+    void addSellOrder(uint64_t id, int price) {
+        orders.emplace_back();
+        Order& order = orders.back();
 
-    order.canonicalSide = Side::SELL;
-    order.canonicalPrice = price;
+        order.orderId = id;
+        order.userId = 101;
+        order.marketId = 1;
+        order.outcome = Outcome::NO;
+        order.price = price;
 
-    order.originalQuantity = 10;
-    order.remainingQuantity = 10;
-    order.sequenceNumber = id;
-    order.status = OrderStatus::OPEN;
+        order.canonicalSide = Side::SELL;
+        order.canonicalPrice = price;
 
-    book.addOrder(order);
+        order.originalQuantity = 10;
+        order.remainingQuantity = 10;
+        order.sequenceNumber = id;
+        order.status = OrderStatus::OPEN;
+
+        book.addOrder(order);
+    }
+};
+
+// ==========================================
+// SETUP FIXTURE
+// ==========================================
+
+class OrderBookSetupTest : public OrderBookTest {
+protected:
+    void SetUp() override {
+        addBuyOrder(1, 500);
+        addBuyOrder(2, 600);
+    }
+};
+
+TEST_F(OrderBookSetupTest, SetUpInitializesOrders) {
+    EXPECT_EQ(book.getBestBid().value(), 600);
+    EXPECT_EQ(book.getBestBidOrder().orderId, 2);
 }
 
 // ==========================================
 // TEST 1: Single BUY order
 // ==========================================
 
-TEST(OrderBookTest, SingleBuyOrder) {
-    OrderBook book;
-
-    addBuyOrder(book, 1, 500);
+TEST_F(OrderBookTest, SingleBuyOrder) {
+    addBuyOrder(1, 500);
 
     ASSERT_EQ(book.getBestBid().value(), 500);
 }
@@ -66,12 +92,10 @@ TEST(OrderBookTest, SingleBuyOrder) {
 // TEST 2: Highest BUY price
 // ==========================================
 
-TEST(OrderBookTest, HighestBuyPrice) {
-    OrderBook book;
-
-    addBuyOrder(book, 1, 500);
-    addBuyOrder(book, 2, 600);
-    addBuyOrder(book, 3, 400);
+TEST_F(OrderBookTest, HighestBuyPrice) {
+    addBuyOrder(1, 500);
+    addBuyOrder(2, 600);
+    addBuyOrder(3, 400);
 
     ASSERT_EQ(book.getBestBid().value(), 600);
 }
@@ -80,11 +104,9 @@ TEST(OrderBookTest, HighestBuyPrice) {
 // TEST 3: BUY FIFO ordering
 // ==========================================
 
-TEST(OrderBookTest, BuyFIFO) {
-    OrderBook book;
-
-    addBuyOrder(book, 2, 600);
-    addBuyOrder(book, 4, 600);
+TEST_F(OrderBookTest, BuyFIFO) {
+    addBuyOrder(2, 600);
+    addBuyOrder(4, 600);
 
     ASSERT_EQ(book.getBestBidOrder().orderId, 2);
 }
@@ -93,11 +115,9 @@ TEST(OrderBookTest, BuyFIFO) {
 // TEST 4: Remove best BUY order
 // ==========================================
 
-TEST(OrderBookTest, RemoveBestBuyOrder) {
-    OrderBook book;
-
-    addBuyOrder(book, 2, 600);
-    addBuyOrder(book, 4, 600);
+TEST_F(OrderBookTest, RemoveBestBuyOrder) {
+    addBuyOrder(2, 600);
+    addBuyOrder(4, 600);
 
     book.removeBestBidOrder();
 
@@ -108,11 +128,9 @@ TEST(OrderBookTest, RemoveBestBuyOrder) {
 // TEST 5: Remove empty BUY price level
 // ==========================================
 
-TEST(OrderBookTest, RemoveEmptyBuyPriceLevel) {
-    OrderBook book;
-
-    addBuyOrder(book, 1, 500);
-    addBuyOrder(book, 2, 600);
+TEST_F(OrderBookTest, RemoveEmptyBuyPriceLevel) {
+    addBuyOrder(1, 500);
+    addBuyOrder(2, 600);
 
     book.removeBestBidOrder();
 
@@ -123,12 +141,10 @@ TEST(OrderBookTest, RemoveEmptyBuyPriceLevel) {
 // TEST 6: Lowest SELL price
 // ==========================================
 
-TEST(OrderBookTest, LowestSellPrice) {
-    OrderBook book;
-
-    addSellOrder(book, 5, 700);
-    addSellOrder(book, 6, 400);
-    addSellOrder(book, 7, 600);
+TEST_F(OrderBookTest, LowestSellPrice) {
+    addSellOrder(5, 700);
+    addSellOrder(6, 400);
+    addSellOrder(7, 600);
 
     ASSERT_EQ(book.getBestAsk().value(), 400);
     ASSERT_EQ(book.getBestAskOrder().orderId, 6);
@@ -138,11 +154,9 @@ TEST(OrderBookTest, LowestSellPrice) {
 // TEST 7: SELL FIFO ordering
 // ==========================================
 
-TEST(OrderBookTest, SellFIFO) {
-    OrderBook book;
-
-    addSellOrder(book, 6, 400);
-    addSellOrder(book, 8, 400);
+TEST_F(OrderBookTest, SellFIFO) {
+    addSellOrder(6, 400);
+    addSellOrder(8, 400);
 
     ASSERT_EQ(book.getBestAskOrder().orderId, 6);
 }
@@ -151,12 +165,10 @@ TEST(OrderBookTest, SellFIFO) {
 // TEST 8: Remove best SELL order
 // ==========================================
 
-TEST(OrderBookTest, RemoveBestSellOrder) {
-    OrderBook book;
-
-    addSellOrder(book, 6, 400);
-    addSellOrder(book, 8, 400);
-    addSellOrder(book, 7, 600);
+TEST_F(OrderBookTest, RemoveBestSellOrder) {
+    addSellOrder(6, 400);
+    addSellOrder(8, 400);
+    addSellOrder(7, 600);
 
     book.removeBestAskOrder();
 
@@ -167,13 +179,11 @@ TEST(OrderBookTest, RemoveBestSellOrder) {
 // TEST 9: Remove empty SELL price level
 // ==========================================
 
-TEST(OrderBookTest, RemoveEmptySellPriceLevel) {
-    OrderBook book;
-
-    addSellOrder(book, 5, 700);
-    addSellOrder(book, 6, 400);
-    addSellOrder(book, 7, 600);
-    addSellOrder(book, 8, 400);
+TEST_F(OrderBookTest, RemoveEmptySellPriceLevel) {
+    addSellOrder(5, 700);
+    addSellOrder(6, 400);
+    addSellOrder(7, 600);
+    addSellOrder(8, 400);
 
     book.removeBestAskOrder();
     book.removeBestAskOrder();
@@ -186,12 +196,10 @@ TEST(OrderBookTest, RemoveEmptySellPriceLevel) {
 // TEST 10: Cancel BUY order from middle of FIFO
 // ==========================================
 
-TEST(OrderBookTest, CancelMiddleBuyOrder) {
-    OrderBook book;
-
-    addBuyOrder(book, 1, 600);
-    addBuyOrder(book, 2, 600);
-    addBuyOrder(book, 3, 600);
+TEST_F(OrderBookTest, CancelMiddleBuyOrder) {
+    addBuyOrder(1, 600);
+    addBuyOrder(2, 600);
+    addBuyOrder(3, 600);
 
     ASSERT_TRUE(book.cancelOrder(2));
     ASSERT_EQ(book.getBestBidOrder().orderId, 1);
@@ -205,11 +213,9 @@ TEST(OrderBookTest, CancelMiddleBuyOrder) {
 // TEST 11: Cancel only order at a BUY price level
 // ==========================================
 
-TEST(OrderBookTest, CancelOnlyBuyOrderAtPriceLevel) {
-    OrderBook book;
-
-    addBuyOrder(book, 1, 500);
-    addBuyOrder(book, 2, 600);
+TEST_F(OrderBookTest, CancelOnlyBuyOrderAtPriceLevel) {
+    addBuyOrder(1, 500);
+    addBuyOrder(2, 600);
 
     ASSERT_TRUE(book.cancelOrder(2));
 
@@ -220,11 +226,9 @@ TEST(OrderBookTest, CancelOnlyBuyOrderAtPriceLevel) {
 // TEST 12: Cancel SELL order
 // ==========================================
 
-TEST(OrderBookTest, CancelSellOrder) {
-    OrderBook book;
-
-    addSellOrder(book, 1, 400);
-    addSellOrder(book, 2, 500);
+TEST_F(OrderBookTest, CancelSellOrder) {
+    addSellOrder(1, 400);
+    addSellOrder(2, 500);
 
     ASSERT_TRUE(book.cancelOrder(1));
 
@@ -236,10 +240,8 @@ TEST(OrderBookTest, CancelSellOrder) {
 // TEST 13: Cancel non-existent order
 // ==========================================
 
-TEST(OrderBookTest, CancelNonExistentOrder) {
-    OrderBook book;
-
-    addBuyOrder(book, 1, 500);
+TEST_F(OrderBookTest, CancelNonExistentOrder) {
+    addBuyOrder(1, 500);
 
     ASSERT_FALSE(book.cancelOrder(999));
 
@@ -250,11 +252,9 @@ TEST(OrderBookTest, CancelNonExistentOrder) {
 // TEST 14: Removed order must not remain in index
 // ==========================================
 
-TEST(OrderBookTest, RemovedOrderNotInIndex) {
-    OrderBook book;
-
-    addBuyOrder(book, 1, 600);
-    addBuyOrder(book, 2, 500);
+TEST_F(OrderBookTest, RemovedOrderNotInIndex) {
+    addBuyOrder(1, 600);
+    addBuyOrder(2, 500);
 
     book.removeBestBidOrder();
 

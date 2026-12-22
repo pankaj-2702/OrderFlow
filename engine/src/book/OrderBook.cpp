@@ -6,7 +6,7 @@
 namespace orderflow {
 
   // ADD_ORDER function 
-void OrderBook::addOrder(const Order& order) {
+void OrderBook::addOrder(Order& order) {
    
    if(order.canonicalSide==Side::BUY){
     // add to bids
@@ -18,7 +18,7 @@ void OrderBook::addOrder(const Order& order) {
    // result.first->second.orders=List inside PriceLevel 
    //  result.first->second.orders.push_back(order);
    auto position = result.first->second.orders.insert(
-     result.first->second.orders.end(), order
+     result.first->second.orders.end(), &order
      );
    //   list.insert(position, value);
    // insert instead of push_back because we need iterator.
@@ -38,7 +38,7 @@ void OrderBook::addOrder(const Order& order) {
    //  it->second.orders.push_back(order);
 
     auto position = it->second.orders.insert(
-       it->second.orders.end(),order
+       it->second.orders.end(), &order
     );
 
     orderIndex[order.orderId]={
@@ -79,7 +79,7 @@ Order& OrderBook::getBestBidOrder(){
    if(bids.empty()){
       throw std::out_of_range("No bid orders available");
    }
-   return bids.begin()->second.orders.front();
+   return *bids.begin()->second.orders.front();
 }
 
 //GET_BEST_ASK_ORDER
@@ -88,7 +88,7 @@ Order& OrderBook::getBestAskOrder(){
     if(asks.empty()){
       throw std::out_of_range("No ask orders available");
    }
-   return asks.begin()->second.orders.front();
+   return *asks.begin()->second.orders.front();
 }
 
 
@@ -98,7 +98,7 @@ void OrderBook::removeBestAskOrder(){
     if (asks.empty()) return;
    int price = asks.begin()->first;
      //remove it's entry from unordered_map first
-    orderIndex.erase(asks.begin()->second.orders.front().orderId);
+    orderIndex.erase((*asks.begin()->second.orders.front()).orderId);
     
     asks.begin()->second.orders.pop_front();
    
@@ -111,7 +111,7 @@ void OrderBook::removeBestBidOrder(){
     if (bids.empty()) return;
    int price = bids.begin()->first;
    
-    orderIndex.erase(bids.begin()->second.orders.front().orderId);
+    orderIndex.erase(bids.begin()->second.orders.front()->orderId);
 
     bids.begin()->second.orders.pop_front();
 
@@ -181,7 +181,7 @@ const Order& OrderBook::getBestBidOrder() const {
         throw std::out_of_range("No BUY orders");
     }
 
-    return bids.begin()->second.orders.front();
+    return *bids.begin()->second.orders.front();
 }
 
 const Order& OrderBook::getBestAskOrder() const {
@@ -189,7 +189,7 @@ const Order& OrderBook::getBestAskOrder() const {
         throw std::out_of_range("No SELL orders");
     }
 
-    return asks.begin()->second.orders.front();
+    return *asks.begin()->second.orders.front();
 }
 
 } // namespace orderflow
