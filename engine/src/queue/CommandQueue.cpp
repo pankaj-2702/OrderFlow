@@ -5,22 +5,24 @@
 
 namespace orderflow {
 
-void CommandQueue::push(Command command) {
+bool CommandQueue::push(QueuedCommand command) {
 
     {
         std::lock_guard<std::mutex> lock(mutex);
 
 
         //For shutdown don't take more commands into Queue
-        if(stopped) return;
+        if(stopped) return false;
 
         commands.push(std::move(command));
     }
 
     cv.notify_one();
+
+    return true;
 }
 
-bool CommandQueue::pop(Command& command) {
+bool CommandQueue::pop(QueuedCommand& command) {
 
     std::unique_lock<std::mutex> lock(mutex);
 

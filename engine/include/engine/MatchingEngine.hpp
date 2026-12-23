@@ -4,10 +4,12 @@
 #include "book/OrderBook.hpp"
 #include "core/Trade.hpp"
 #include "queue/CommandQueue.hpp"
+#include "core/CommandResult.hpp"
 
 #include <vector>
 #include <unordered_map>
 #include <thread>
+#include <future>
 
 namespace orderflow {
 
@@ -22,7 +24,7 @@ public:
 
     
 
-    void process(Command command);
+    CommandResult process(Command command);
     
     const OrderBook& getOrderBook() const {
     return orderbook;
@@ -34,7 +36,7 @@ const std::vector<Trade>& getTrades() const {
 
  const Order* getOrderById(uint64_t orderId) const;
 
- void enqueue(Command command);
+ std::future<CommandResult> enqueue(Command command);
 
 private:
     std::unordered_map<uint64_t,Order> orderRegistry;
@@ -43,8 +45,8 @@ private:
     CommandQueue commandQueue;
     std::thread worker;
 
-    void submitOrder(const SubmitOrder& command);
-    void cancelOrder(const CancelOrder& command);
+    CommandResult submitOrder(const SubmitOrder& command);
+    CommandResult cancelOrder(const CancelOrder& command);
     void matchOrders(Order& order);
     void run();
    

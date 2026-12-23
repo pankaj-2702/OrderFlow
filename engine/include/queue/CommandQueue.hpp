@@ -2,6 +2,7 @@
 #pragma once
 
 #include "core/Command.hpp"
+#include "core/QueuedCommand.hpp"
 
 #include <queue>
 #include <mutex>
@@ -11,15 +12,15 @@ namespace orderflow {
 
 class CommandQueue {
 private:
-    std::queue<Command> commands;
+    std::queue<QueuedCommand> commands;
 
     std::mutex mutex;
     std::condition_variable cv;
     bool stopped = false;
 
 public:
-    void push(Command command);
-    bool pop(Command& command);
+    bool push(QueuedCommand command);
+    bool pop(QueuedCommand& command);
     void shutdown();
 
 };

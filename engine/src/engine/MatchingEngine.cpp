@@ -23,20 +23,20 @@ namespace orderflow {
     }
 }
 
-void MatchingEngine::process(Command command) {
+    CommandResult MatchingEngine::process(Command command) {
 
-    std::visit([this](auto&& cmd) {
+    return std::visit([this](auto&& cmd) -> CommandResult {
 
         using T = std::decay_t<decltype(cmd)>;
 
         if constexpr (std::is_same_v<T, SubmitOrder>) {
 
-            submitOrder(cmd);
+           return submitOrder(cmd);
 
         }
         else if constexpr (std::is_same_v<T, CancelOrder>) {
 
-            cancelOrder(cmd);
+           return cancelOrder(cmd);
 
         }
 
@@ -44,21 +44,38 @@ void MatchingEngine::process(Command command) {
 
 }
 
-void MatchingEngine::submitOrder(const SubmitOrder& command) {
-    // Order order = command.order;
-    if (orderRegistry.find(command.order.orderId) != orderRegistry.end()) return;
+CommandResult MatchingEngine::submitOrder(const SubmitOrder& command) {
+    
+    if (orderRegistry.find(command.order.orderId) != orderRegistry.end()){
+
+         return{false, command.order.orderId, "Duplicate order ID"};
+
+    }
 
     
 
-    if (command.order.price <= 0 || command.order.price >= CONTRACT_PAYOFF) return;
-    if(command.order.price % TICK_SIZE!=0) return;
+    if (command.order.price <= 0 || command.order.price >= CONTRACT_PAYOFF){
 
-    if (command.order.originalQuantity <= 0) return;
+     return {false, command.order.orderId, "Invalid price"};
+    }
+    if(command.order.price % TICK_SIZE!=0) {
 
-    if (command.order.remainingQuantity != command.order.originalQuantity) return;
+        return {false, command.order.orderId, "Price does not match tick size"};
+
+    }
+
+    if (command.order.originalQuantity <= 0) { 
+        return {false, command.order.orderId, "Original quantity must be positive"};
+    }
+
+    if (command.order.remainingQuantity != command.order.originalQuantity){ 
+        return{false, command.order.orderId, "Remaining quantity must equal original quantity"};
+    }
 
     if (command.order.outcome != Outcome::YES &&
-    command.order.outcome != Outcome::NO) return;
+    command.order.outcome != Outcome::NO) {
+        return{false, command.order.orderId, "Invalid Order"};
+    }
 
     auto [it, inserted] = orderRegistry.emplace(
     command.order.orderId, command.order
@@ -95,26 +112,29 @@ void MatchingEngine::submitOrder(const SubmitOrder& command) {
     if (it->second.remainingQuantity > 0) {
         orderbook.addOrder(it->second);
     }
+    return {true, command.order.orderId, "Order accepted"};
 }
 
-void MatchingEngine::cancelOrder(const CancelOrder& command) {
+CommandResult MatchingEngine::cancelOrder(const CancelOrder& command) {
     // find the order exists?
     auto order = orderRegistry.find(command.orderId);
 
     if(order==orderRegistry.end()){
-        return;
+        return {false, command.orderId, "No order exist with Order ID .."};
     }
 
     if(order->second.status == OrderStatus::CANCELLED || 
        order->second.status== OrderStatus::FILLED){
-        return;
+        return {false, command.orderId, "Order cannot be cancelled"};
        }
     
     bool cancelled = orderbook.cancelOrder(order->second.orderId);
 
     if(cancelled){
         order->second.status=OrderStatus::CANCELLED;
+        return {true, command.orderId, "Cancelled successfully"};
     }
+    return {false, command.orderId, "Order not found in active order book"};
 }
 
 
@@ -224,16 +244,29 @@ const Order* MatchingEngine::getOrderById(uint64_t orderId) const {
 
 void MatchingEngine::run(){
     
-    Command cmd;
+    QueuedCommand cmd;
     
     while(commandQueue.pop(cmd)){
-      process(cmd);
+       CommandResult result = process(cmd.command);
+       cmd.completion.set_value(result);
     }
 }
 
-void MatchingEngine::enqueue(Command cmd){
+std::future<CommandResult> MatchingEngine::enqueue(Command cmd){
     
-    commandQueue.push(std::move(cmd));
+    QueuedCommand queuedCommand;
+    queuedCommand.command = std::move(cmd);
+
+    std::future<CommandResult> result =
+        queuedCommand.completion.get_future();
+
+    if (!commandQueue.push(std::move(queuedCommand))) {
+        return std::async(std::launch::deferred, [] {
+            return CommandResult{false, 0, "Command queue is shut down"};
+        });
+    }
+
+    return result;
 }
 
 } // namespace orderflow

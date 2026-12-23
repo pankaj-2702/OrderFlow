@@ -586,3 +586,88 @@ TEST(MatchingEngineTest, CancellationPreservesPreviousTrades) {
     EXPECT_EQ(order->status, OrderStatus::CANCELLED);
     EXPECT_EQ(order->remainingQuantity, 6);
 }
+
+
+
+TEST(MatchingEngineTest, AsyncSubmitOrderReturnsSuccess) {
+    MatchingEngine engine;
+
+    Order order{
+        101,                  // orderId
+        1,                    // userId
+        1,                    // marketId
+        Outcome::YES,
+        Side::BUY,
+        500,                  // canonicalPrice
+        500,                  // price (₹5)
+        10,                   // originalQuantity
+        10,                   // remainingQuantity
+        1,                    // sequenceNumber
+        OrderStatus::OPEN
+    };
+
+    Command command{SubmitOrder{order}};
+
+    auto future = engine.enqueue(command);
+
+    CommandResult result = future.get();
+
+    EXPECT_TRUE(result.success);
+    EXPECT_EQ(result.orderId, 101);
+    EXPECT_EQ(result.message, "Order accepted");
+}
+
+
+
+TEST(MatchingEngineTest, AsyncInvalidOrderReturnsFailure) {
+    MatchingEngine engine;
+
+    Order order{
+        102, 1, 1,
+        Outcome::YES,
+        Side::BUY,
+        525,                  // Invalid tick size
+        525,
+        10,
+        10,
+        1,
+        OrderStatus::OPEN
+    };
+
+    Command command{SubmitOrder{order}};
+
+    auto future = engine.enqueue(command);
+
+    CommandResult result = future.get();
+
+    EXPECT_FALSE(result.success);
+    EXPECT_EQ(result.orderId, 102);
+}
+
+
+
+TEST(MatchingEngineTest, AsyncMultipleCommandsReturnResults) {
+    MatchingEngine engine;
+
+    Order order1{
+        201, 1, 1, Outcome::YES, Side::BUY,
+        500, 500, 10, 10, 1, OrderStatus::OPEN
+    };
+
+    Order order2{
+        202, 2, 1, Outcome::YES, Side::BUY,
+        550, 550, 5, 5, 2, OrderStatus::OPEN
+    };
+
+    auto future1 = engine.enqueue(Command{SubmitOrder{order1}});
+    auto future2 = engine.enqueue(Command{SubmitOrder{order2}});
+
+    CommandResult result1 = future1.get();
+    CommandResult result2 = future2.get();
+
+    EXPECT_TRUE(result1.success);
+    EXPECT_TRUE(result2.success);
+
+    EXPECT_EQ(result1.orderId, 201);
+    EXPECT_EQ(result2.orderId, 202);
+}
