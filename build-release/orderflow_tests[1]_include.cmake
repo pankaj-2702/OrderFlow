@@ -1,5 +1,0 @@
-if(EXISTS "/home/PankajKumar/Desktop/OrderFlow/build-release/orderflow_tests[1]_tests.cmake")
-  include("/home/PankajKumar/Desktop/OrderFlow/build-release/orderflow_tests[1]_tests.cmake")
-else()
-  add_test(orderflow_tests_NOT_BUILT orderflow_tests_NOT_BUILT)
-endif()

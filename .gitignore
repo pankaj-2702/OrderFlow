@@ -13,6 +13,8 @@ test_orderbook
 
 # Build directories
 build/
+build-release/
+build-tsan/
 
 # Compiled test executables
 test_orderbook
