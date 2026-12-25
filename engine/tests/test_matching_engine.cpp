@@ -4,8 +4,14 @@
 #include "core/Order.hpp"
 #include "core/Trade.hpp"
 #include "core/MarketConfig.hpp"
+#include "book/OrderBookSnapshot.hpp"
 
 #include <gtest/gtest.h>
+
+#include <atomic>
+#include <future>
+#include <thread>
+#include <vector>
 
 using namespace orderflow;
 
@@ -41,6 +47,23 @@ void submit(MatchingEngine& engine, const Order& order) {
     engine.process(Command{SubmitOrder{order}});
 }
 
+
+// Helpers for reading the value-based OrderBookSnapshot.
+std::optional<int> snapshotBestBidPrice(const OrderBookSnapshot& book) {
+    if (book.bids.empty()) return std::nullopt;
+    return book.bids.front().price;
+}
+std::optional<int> snapshotBestAskPrice(const OrderBookSnapshot& book) {
+    if (book.asks.empty()) return std::nullopt;
+    return book.asks.front().price;
+}
+Order snapshotBestBidOrder(const OrderBookSnapshot& book) {
+    return book.bids.front().orders.front();
+}
+Order snapshotBestAskOrder(const OrderBookSnapshot& book) {
+    return book.asks.front().orders.front();
+}
+
 // ==========================================
 // 1. Complete matching
 // ==========================================
@@ -59,8 +82,8 @@ TEST(MatchingEngineTest, CompleteMatch) {
     EXPECT_EQ(trades[0].executionPrice, 500);
     EXPECT_EQ(trades[0].quantity, 10);
 
-    EXPECT_FALSE(engine.getOrderBook().getBestBid().has_value());
-    EXPECT_FALSE(engine.getOrderBook().getBestAsk().has_value());
+    EXPECT_FALSE(snapshotBestBidPrice(engine.getOrderBook()).has_value());
+    EXPECT_FALSE(snapshotBestAskPrice(engine.getOrderBook()).has_value());
 }
 
 // ==========================================
@@ -95,10 +118,10 @@ TEST(MatchingEngineTest, PartialFillIncomingBuy) {
     ASSERT_EQ(trades.size(), 1);
     EXPECT_EQ(trades[0].quantity, 4);
 
-    ASSERT_EQ(book.getBestBid().value(), 700);
-    EXPECT_EQ(book.getBestBidOrder().orderId, 2);
-    EXPECT_EQ(book.getBestBidOrder().remainingQuantity, 6);
-    EXPECT_EQ(book.getBestBidOrder().status, OrderStatus::PARTIALLY_FILLED);
+    ASSERT_EQ(snapshotBestBidPrice(book).value(), 700);
+    EXPECT_EQ(snapshotBestBidOrder(book).orderId, 2);
+    EXPECT_EQ(snapshotBestBidOrder(book).remainingQuantity, 6);
+    EXPECT_EQ(snapshotBestBidOrder(book).status, OrderStatus::PARTIALLY_FILLED);
 }
 
 // ==========================================
@@ -117,10 +140,10 @@ TEST(MatchingEngineTest, PartialFillRestingSell) {
     ASSERT_EQ(trades.size(), 1);
     EXPECT_EQ(trades[0].quantity, 4);
 
-    ASSERT_EQ(book.getBestAsk().value(), 500);
-    EXPECT_EQ(book.getBestAskOrder().orderId, 1);
-    EXPECT_EQ(book.getBestAskOrder().remainingQuantity, 6);
-    EXPECT_EQ(book.getBestAskOrder().status, OrderStatus::PARTIALLY_FILLED);
+    ASSERT_EQ(snapshotBestAskPrice(book).value(), 500);
+    EXPECT_EQ(snapshotBestAskOrder(book).orderId, 1);
+    EXPECT_EQ(snapshotBestAskOrder(book).remainingQuantity, 6);
+    EXPECT_EQ(snapshotBestAskOrder(book).status, OrderStatus::PARTIALLY_FILLED);
 }
 
 // ==========================================
@@ -187,8 +210,8 @@ TEST(MatchingEngineTest, FIFOPriority) {
     EXPECT_EQ(trades[1].sellOrderId, 2);
     EXPECT_EQ(trades[1].quantity, 1);
 
-    EXPECT_EQ(book.getBestAskOrder().orderId, 2);
-    EXPECT_EQ(book.getBestAskOrder().remainingQuantity, 4);
+    EXPECT_EQ(snapshotBestAskOrder(book).orderId, 2);
+    EXPECT_EQ(snapshotBestAskOrder(book).remainingQuantity, 4);
 }
 
 // ==========================================
@@ -205,8 +228,8 @@ TEST(MatchingEngineTest, NonCrossingBuy) {
 
     const auto& book = engine.getOrderBook();
 
-    EXPECT_EQ(book.getBestBid().value(), 450);
-    EXPECT_EQ(book.getBestAsk().value(), 500);
+    EXPECT_EQ(snapshotBestBidPrice(book).value(), 450);
+    EXPECT_EQ(snapshotBestAskPrice(book).value(), 500);
 }
 
 // ==========================================
@@ -254,7 +277,7 @@ TEST(MatchingEngineTest, InvalidZeroPrice) {
     submit(engine, createOrder(1, 101, Outcome::YES, 0, 10));
 
     EXPECT_TRUE(engine.getTrades().empty());
-    EXPECT_FALSE(engine.getOrderBook().getBestBid().has_value());
+    EXPECT_FALSE(snapshotBestBidPrice(engine.getOrderBook()).has_value());
 }
 
 // ==========================================
@@ -267,7 +290,7 @@ TEST(MatchingEngineTest, InvalidPayoffPrice) {
     submit(engine, createOrder(1, 101, Outcome::YES, CONTRACT_PAYOFF, 10));
 
     EXPECT_TRUE(engine.getTrades().empty());
-    EXPECT_FALSE(engine.getOrderBook().getBestBid().has_value());
+    EXPECT_FALSE(snapshotBestBidPrice(engine.getOrderBook()).has_value());
 }
 
 // ==========================================
@@ -280,7 +303,7 @@ TEST(MatchingEngineTest, InvalidTickSize) {
     submit(engine, createOrder(1, 101, Outcome::YES, 525, 10));
 
     EXPECT_TRUE(engine.getTrades().empty());
-    EXPECT_FALSE(engine.getOrderBook().getBestBid().has_value());
+    EXPECT_FALSE(snapshotBestBidPrice(engine.getOrderBook()).has_value());
 }
 
 // ==========================================
@@ -293,7 +316,7 @@ TEST(MatchingEngineTest, InvalidZeroQuantity) {
     submit(engine, createOrder(1, 101, Outcome::YES, 500, 0));
 
     EXPECT_TRUE(engine.getTrades().empty());
-    EXPECT_FALSE(engine.getOrderBook().getBestBid().has_value());
+    EXPECT_FALSE(snapshotBestBidPrice(engine.getOrderBook()).has_value());
 }
 
 // ==========================================
@@ -306,7 +329,7 @@ TEST(MatchingEngineTest, InvalidNegativeQuantity) {
     submit(engine, createOrder(1, 101, Outcome::YES, 500, -5));
 
     EXPECT_TRUE(engine.getTrades().empty());
-    EXPECT_FALSE(engine.getOrderBook().getBestBid().has_value());
+    EXPECT_FALSE(snapshotBestBidPrice(engine.getOrderBook()).has_value());
 }
 
 // ==========================================
@@ -337,10 +360,10 @@ TEST(MatchingEngineTest, RegistryRetainsOpenOrder) {
     submit(engine, createOrder(1, 101, Outcome::YES, 500, 10));
 
     // Retrieve order from registry
-    const Order* order = engine.getOrderById(1);
+    auto order = engine.getOrderById(1);
 
     // Verify registry contains the order
-    ASSERT_NE(order, nullptr);
+    ASSERT_TRUE(order.has_value());
 
     EXPECT_EQ(order->orderId, 1);
     EXPECT_EQ(order->userId, 101);
@@ -349,7 +372,7 @@ TEST(MatchingEngineTest, RegistryRetainsOpenOrder) {
     EXPECT_EQ(order->status, OrderStatus::OPEN);
 
     // Verify order is also present in OrderBook
-    EXPECT_EQ(engine.getOrderBook().getBestBidOrder().orderId, 1);
+    EXPECT_EQ(snapshotBestBidOrder(engine.getOrderBook()).orderId, 1);
 }
 
 
@@ -367,12 +390,12 @@ TEST(MatchingEngineTest, RegistryRetainsFilledOrder) {
     submit(engine, createOrder(2, 102, Outcome::YES, 500, 10));
 
     // Retrieve both orders from registry
-    const Order* sellOrder = engine.getOrderById(1);
-    const Order* buyOrder = engine.getOrderById(2);
+    auto sellOrder = engine.getOrderById(1);
+    auto buyOrder = engine.getOrderById(2);
 
     // Both orders must still exist
-    ASSERT_NE(sellOrder, nullptr);
-    ASSERT_NE(buyOrder, nullptr);
+    ASSERT_TRUE(sellOrder.has_value());
+    ASSERT_TRUE(buyOrder.has_value());
 
     // Both orders must be completely filled
     EXPECT_EQ(sellOrder->status, OrderStatus::FILLED);
@@ -382,8 +405,8 @@ TEST(MatchingEngineTest, RegistryRetainsFilledOrder) {
     EXPECT_EQ(buyOrder->remainingQuantity, 0);
 
     // Both orders must be removed from the active OrderBook
-    EXPECT_FALSE(engine.getOrderBook().getBestBid().has_value());
-    EXPECT_FALSE(engine.getOrderBook().getBestAsk().has_value());
+    EXPECT_FALSE(snapshotBestBidPrice(engine.getOrderBook()).has_value());
+    EXPECT_FALSE(snapshotBestAskPrice(engine.getOrderBook()).has_value());
 
     // Verify the trade was recorded
     ASSERT_EQ(engine.getTrades().size(), 1);
@@ -401,14 +424,14 @@ TEST(MatchingEngineTest, CancelOpenOrder) {
     engine.process(Command{CancelOrder{1}});
 
     // Order must remain in registry
-    const Order* order = engine.getOrderById(1);
-    ASSERT_NE(order, nullptr);
+    auto order = engine.getOrderById(1);
+    ASSERT_TRUE(order.has_value());
 
     EXPECT_EQ(order->status, OrderStatus::CANCELLED);
     EXPECT_EQ(order->remainingQuantity, 10);
 
     // Order must disappear from OrderBook
-    EXPECT_FALSE(engine.getOrderBook().getBestBid().has_value());
+    EXPECT_FALSE(snapshotBestBidPrice(engine.getOrderBook()).has_value());
 }
 
 
@@ -423,22 +446,22 @@ TEST(MatchingEngineTest, CancelPartiallyFilledOrder) {
     submit(engine, createOrder(2, 102, Outcome::YES, 500, 4));
 
     // Verify partial fill
-    const Order* orderBefore = engine.getOrderById(1);
-    ASSERT_NE(orderBefore, nullptr);
+    auto orderBefore = engine.getOrderById(1);
+    ASSERT_TRUE(orderBefore.has_value());
     ASSERT_EQ(orderBefore->remainingQuantity, 6);
     ASSERT_EQ(orderBefore->status, OrderStatus::PARTIALLY_FILLED);
 
     // Cancel remaining quantity
     engine.process(Command{CancelOrder{1}});
 
-    const Order* orderAfter = engine.getOrderById(1);
-    ASSERT_NE(orderAfter, nullptr);
+    auto orderAfter = engine.getOrderById(1);
+    ASSERT_TRUE(orderAfter.has_value());
 
     EXPECT_EQ(orderAfter->status, OrderStatus::CANCELLED);
     EXPECT_EQ(orderAfter->remainingQuantity, 6);
 
     // No active SELL order should remain
-    EXPECT_FALSE(engine.getOrderBook().getBestAsk().has_value());
+    EXPECT_FALSE(snapshotBestAskPrice(engine.getOrderBook()).has_value());
 }
 
 
@@ -449,8 +472,8 @@ TEST(MatchingEngineTest, CannotCancelFilledOrder) {
     submit(engine, createOrder(2, 102, Outcome::YES, 500, 10));
 
     // Both orders are filled
-    const Order* order = engine.getOrderById(1);
-    ASSERT_NE(order, nullptr);
+    auto order = engine.getOrderById(1);
+    ASSERT_TRUE(order.has_value());
     ASSERT_EQ(order->status, OrderStatus::FILLED);
 
     // Attempt cancellation
@@ -458,7 +481,7 @@ TEST(MatchingEngineTest, CannotCancelFilledOrder) {
 
     // Status must remain FILLED
     order = engine.getOrderById(1);
-    ASSERT_NE(order, nullptr);
+    ASSERT_TRUE(order.has_value());
     EXPECT_EQ(order->status, OrderStatus::FILLED);
     EXPECT_EQ(order->remainingQuantity, 0);
 
@@ -483,13 +506,13 @@ TEST(MatchingEngineTest, CancelNonExistentOrder) {
     engine.process(Command{CancelOrder{999}});
 
     // Existing order must remain unchanged
-    const Order* order = engine.getOrderById(1);
+    auto order = engine.getOrderById(1);
 
-    ASSERT_NE(order, nullptr);
+    ASSERT_TRUE(order.has_value());
     EXPECT_EQ(order->status, OrderStatus::OPEN);
     EXPECT_EQ(order->remainingQuantity, 10);
 
-    EXPECT_EQ(engine.getOrderBook().getBestBidOrder().orderId, 1);
+    EXPECT_EQ(snapshotBestBidOrder(engine.getOrderBook()).orderId, 1);
 }
 
 
@@ -505,8 +528,8 @@ TEST(MatchingEngineTest, CancelAlreadyCancelledOrder) {
     // First cancellation
     engine.process(Command{CancelOrder{1}});
 
-    const Order* order = engine.getOrderById(1);
-    ASSERT_NE(order, nullptr);
+    auto order = engine.getOrderById(1);
+    ASSERT_TRUE(order.has_value());
     ASSERT_EQ(order->status, OrderStatus::CANCELLED);
 
     // Second cancellation
@@ -515,11 +538,11 @@ TEST(MatchingEngineTest, CancelAlreadyCancelledOrder) {
     // Status and remaining quantity must remain unchanged
     order = engine.getOrderById(1);
 
-    ASSERT_NE(order, nullptr);
+    ASSERT_TRUE(order.has_value());
     EXPECT_EQ(order->status, OrderStatus::CANCELLED);
     EXPECT_EQ(order->remainingQuantity, 10);
 
-    EXPECT_FALSE(engine.getOrderBook().getBestBid().has_value());
+    EXPECT_FALSE(snapshotBestBidPrice(engine.getOrderBook()).has_value());
 }
 
 
@@ -543,14 +566,14 @@ TEST(MatchingEngineTest, CancelledOrderCannotMatchLater) {
     EXPECT_TRUE(engine.getTrades().empty());
 
     // Cancelled order must retain its status
-    const Order* order = engine.getOrderById(1);
+    auto order = engine.getOrderById(1);
 
-    ASSERT_NE(order, nullptr);
+    ASSERT_TRUE(order.has_value());
     EXPECT_EQ(order->status, OrderStatus::CANCELLED);
 
     // New order should remain active
-    EXPECT_EQ(engine.getOrderBook().getBestAsk().value(), 500);
-    EXPECT_EQ(engine.getOrderBook().getBestAskOrder().orderId, 2);
+    EXPECT_EQ(snapshotBestAskPrice(engine.getOrderBook()).value(), 500);
+    EXPECT_EQ(snapshotBestAskOrder(engine.getOrderBook()).orderId, 2);
 }
 
 
@@ -580,9 +603,9 @@ TEST(MatchingEngineTest, CancellationPreservesPreviousTrades) {
     EXPECT_EQ(engine.getTrades()[0].quantity, 4);
 
     // Cancelled order retains its remaining quantity
-    const Order* order = engine.getOrderById(1);
+    auto order = engine.getOrderById(1);
 
-    ASSERT_NE(order, nullptr);
+    ASSERT_TRUE(order.has_value());
     EXPECT_EQ(order->status, OrderStatus::CANCELLED);
     EXPECT_EQ(order->remainingQuantity, 6);
 }
@@ -670,4 +693,91 @@ TEST(MatchingEngineTest, AsyncMultipleCommandsReturnResults) {
 
     EXPECT_EQ(result1.orderId, 201);
     EXPECT_EQ(result2.orderId, 202);
+}
+
+
+// ==========================================
+// 29. CONCURRENT READERS WHILE WORKER PROCESSES QUEUED COMMANDS
+// ==========================================
+
+TEST(MatchingEngineTest, ConcurrentReadersWhileWorkerProcessesCommands) {
+    MatchingEngine engine;
+
+    constexpr uint64_t pairCount = 500;
+    constexpr uint64_t commandCount = pairCount * 2;
+
+    std::atomic<bool> allCommandsCompleted{false};
+    std::atomic<uint64_t> readIterations{0};
+
+    constexpr int readerCount = 4;
+    std::vector<std::thread> readers;
+    readers.reserve(readerCount);
+
+    for (int i = 0; i < readerCount; ++i) {
+        readers.emplace_back([&]() {
+            while (!allCommandsCompleted.load(std::memory_order_acquire)) {
+                // Both getters take shared locks and return independent values.
+                const auto trades = engine.getTrades();
+                const auto order = engine.getOrderById(1);
+                const auto book = engine.getOrderBook();
+                (void)book;
+                (void)trades;
+                (void)order;
+
+                readIterations.fetch_add(1, std::memory_order_relaxed);
+            }
+
+            // One final read after all queued commands have completed.
+            const auto finalTrades = engine.getTrades();
+            const auto finalOrder = engine.getOrderById(1);
+            (void)finalTrades;
+            (void)finalOrder;
+            readIterations.fetch_add(1, std::memory_order_relaxed);
+        });
+    }
+
+    std::vector<std::future<CommandResult>> results;
+    results.reserve(commandCount);
+
+    // Each NO order normalizes to SELL YES. The following YES order crosses it.
+    for (uint64_t i = 0; i < pairCount; ++i) {
+        const uint64_t sellOrderId = (i * 2) + 1;
+        const uint64_t buyOrderId = (i * 2) + 2;
+
+        const Order sellOrder = createOrder(
+            sellOrderId, sellOrderId + 1000, Outcome::NO, 500, 1);
+        const Order buyOrder = createOrder(
+            buyOrderId, buyOrderId + 1000, Outcome::YES, 500, 1);
+
+        results.push_back(engine.enqueue(Command{SubmitOrder{sellOrder}}));
+        results.push_back(engine.enqueue(Command{SubmitOrder{buyOrder}}));
+    }
+
+    // Each future becomes ready only after the worker has processed its command.
+    for (auto& future : results) {
+        const CommandResult result = future.get();
+        EXPECT_TRUE(result.success) << result.message;
+    }
+
+    allCommandsCompleted.store(true, std::memory_order_release);
+
+    for (auto& reader : readers) {
+        reader.join();
+    }
+
+    EXPECT_GT(readIterations.load(std::memory_order_relaxed), 0);
+
+    const auto finalTrades = engine.getTrades();
+    ASSERT_EQ(finalTrades.size(), pairCount);
+
+    for (const auto& trade : finalTrades) {
+        EXPECT_EQ(trade.quantity, 1);
+    }
+
+    for (uint64_t orderId = 1; orderId <= commandCount; ++orderId) {
+        const auto order = engine.getOrderById(orderId);
+        ASSERT_TRUE(order.has_value());
+        EXPECT_EQ(order->status, OrderStatus::FILLED);
+        EXPECT_EQ(order->remainingQuantity, 0);
+    }
 }

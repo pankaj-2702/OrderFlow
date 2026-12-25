@@ -10,6 +10,8 @@
 #include <unordered_map>
 #include <thread>
 #include <future>
+#include <shared_mutex>
+#include <optional>
 
 namespace orderflow {
 
@@ -26,15 +28,11 @@ public:
 
     CommandResult process(Command command);
     
-    const OrderBook& getOrderBook() const {
-    return orderbook;
-}
+   OrderBookSnapshot getOrderBook() const;
 
-const std::vector<Trade>& getTrades() const {
-    return trades;
-}
+  std::vector<Trade> getTrades() const;
 
- const Order* getOrderById(uint64_t orderId) const;
+ std::optional<Order> getOrderById(uint64_t orderId) const;
 
  std::future<CommandResult> enqueue(Command command);
 
@@ -44,6 +42,7 @@ private:
     std::vector<Trade> trades;
     CommandQueue commandQueue;
     std::thread worker;
+    mutable std::shared_mutex stateMutex;
 
     CommandResult submitOrder(const SubmitOrder& command);
     CommandResult cancelOrder(const CancelOrder& command);

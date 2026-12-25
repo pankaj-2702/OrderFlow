@@ -1,5 +1,7 @@
 
 #include "book/OrderBook.hpp"
+#include "book/OrderBookSnapshot.hpp"
+
 #include <stdexcept>
 
 
@@ -190,6 +192,37 @@ const Order& OrderBook::getBestAskOrder() const {
     }
 
     return *asks.begin()->second.orders.front();
+}
+
+OrderBookSnapshot OrderBook::createSnapshot() const {
+    OrderBookSnapshot snapshot;
+
+    // Copy bids (highest price to lowest price)
+    for (const auto& [price, level] : bids) {
+        PriceLevelSnapshot levelSnapshot;
+        levelSnapshot.price = price;
+
+        for (const Order* order : level.orders) {
+            levelSnapshot.orders.push_back(*order);
+      
+        }
+
+        snapshot.bids.push_back(std::move(levelSnapshot));
+    }
+
+    // Copy asks (lowest price to highest price)
+    for (const auto& [price, level] : asks) {
+        PriceLevelSnapshot levelSnapshot;
+        levelSnapshot.price = price;
+
+        for (const Order* order : level.orders) {
+            levelSnapshot.orders.push_back(*order);
+        }
+
+        snapshot.asks.push_back(std::move(levelSnapshot));
+    }
+
+    return snapshot;
 }
 
 } // namespace orderflow

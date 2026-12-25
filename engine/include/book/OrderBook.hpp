@@ -2,6 +2,7 @@
 #pragma once
 
 #include "core/Order.hpp"
+#include "book/OrderBookSnapshot.hpp"
 
 #include <map>
 #include <unordered_map>
@@ -44,6 +45,8 @@ public:
 
    void removeEmptyLevel(bool isBuy, int price);
    bool cancelOrder(uint64_t orderId);
+
+   OrderBookSnapshot createSnapshot() const;
 
 };
 

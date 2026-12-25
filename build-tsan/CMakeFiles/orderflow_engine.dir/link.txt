@@ -1,0 +1,2 @@
+/usr/bin/ar qc liborderflow_engine.a CMakeFiles/orderflow_engine.dir/engine/src/engine/MatchingEngine.cpp.o CMakeFiles/orderflow_engine.dir/engine/src/book/OrderBook.cpp.o CMakeFiles/orderflow_engine.dir/engine/src/queue/CommandQueue.cpp.o
+/usr/bin/ranlib liborderflow_engine.a

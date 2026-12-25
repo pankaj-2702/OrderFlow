@@ -6,6 +6,8 @@
 #include <type_traits>
 #include <variant>
 #include <utility>
+#include <exception>
+#include <string>
 
 namespace orderflow {
 
@@ -24,6 +26,8 @@ namespace orderflow {
 }
 
     CommandResult MatchingEngine::process(Command command) {
+
+    std::unique_lock<std::shared_mutex> lock(stateMutex);
 
     return std::visit([this](auto&& cmd) -> CommandResult {
 
@@ -230,25 +234,53 @@ void MatchingEngine::matchOrders(Order& order){
     }
 }
 
-const Order* MatchingEngine::getOrderById(uint64_t orderId) const {
+// std:: Order MatchingEngine::getOrderById(uint64_t orderId) const {
     
-   auto found = orderRegistry.find(orderId);
+//    auto found = orderRegistry.find(orderId);
 
-     if (found == orderRegistry.end()) {
-      return nullptr;
-   }else {
-    return &found->second;
-   }
-}
+//      if (found == orderRegistry.end()) {
+//       return nullptr;
+//    }else {
+//     return &found->second;
+//    }
+// }
 
 
-void MatchingEngine::run(){
-    
+void MatchingEngine::run() {
+
     QueuedCommand cmd;
-    
-    while(commandQueue.pop(cmd)){
-       CommandResult result = process(cmd.command);
-       cmd.completion.set_value(result);
+
+    while (commandQueue.pop(cmd)) {
+
+        try {
+            CommandResult result = process(cmd.command);
+
+            cmd.completion.set_value(result);
+        }
+        catch (const std::exception& e) {
+
+            uint64_t orderId = std::visit(
+                [](const auto& command) -> uint64_t {
+
+                    using T = std::decay_t<decltype(command)>;
+
+                    if constexpr (std::is_same_v<T, SubmitOrder>) {
+                        return command.order.orderId;
+                    }
+                    else {
+                        return command.orderId;
+                    }
+
+                },
+                cmd.command.data
+            );
+
+            cmd.completion.set_value({
+                false,
+                orderId,
+                std::string("Command processing failed: ") + e.what()
+            });
+        }
     }
 }
 
@@ -267,6 +299,30 @@ std::future<CommandResult> MatchingEngine::enqueue(Command cmd){
     }
 
     return result;
+}
+
+std::vector<Trade> MatchingEngine::getTrades() const {
+    std::shared_lock<std::shared_mutex> lock(stateMutex);
+    return trades;
+}
+
+
+std::optional<Order> MatchingEngine::getOrderById(uint64_t orderId) const {
+    std::shared_lock<std::shared_mutex> lock(stateMutex);
+
+    auto it = orderRegistry.find(orderId);
+
+    if (it == orderRegistry.end()) {
+        return std::nullopt;
+    }
+
+    return it->second;
+}
+
+
+OrderBookSnapshot MatchingEngine::getOrderBook() const {
+    std::shared_lock<std::shared_mutex> lock(stateMutex);
+    return orderbook.createSnapshot();
 }
 
 } // namespace orderflow

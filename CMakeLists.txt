@@ -20,6 +20,7 @@ target_include_directories(
     engine/include
 )
 
+# Unit tests
 enable_testing()
 
 add_executable(
@@ -38,3 +39,15 @@ target_link_libraries(
 
 include(GoogleTest)
 gtest_discover_tests(orderflow_tests)
+
+# Matching engine benchmark
+add_executable(
+    benchmark_matching_engine
+    engine/benchmarks/benchmark_matching_engine.cpp
+)
+
+target_link_libraries(
+    benchmark_matching_engine
+    PRIVATE
+    orderflow_engine
+)
